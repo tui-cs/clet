@@ -32,15 +32,6 @@
         <PackageReference Include="Terminal.Gui" Version="$(TerminalGuiVersion)" />
         <PackageReference Include="Terminal.Gui.Cli" Version="$(TerminalGuiCliVersion)" />
         <PackageReference Include="Terminal.Gui.Editor" Version="$(TerminalGuiEditorVersion)" />
-        <!--
-      Workaround: TG's transitive TextMateSharp reference doesn't flow into
-      `dotnet publish` output (only TextMateSharp.Grammars does), so the
-      markdown viewer's syntax highlighter throws FileNotFoundException at
-      runtime in a published binary. Pin matches what TextMateSharp.Grammars
-      already brings in via its own dependency. Remove once upstream TG
-      fixes the package's asset flow.
-    -->
-        <PackageReference Include="TextMateSharp" Version="2.0.5" />
     </ItemGroup>
 
     <ItemGroup>
