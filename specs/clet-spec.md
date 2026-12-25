@@ -372,7 +372,7 @@ clet maintains its own SemVer, independent of Terminal.Gui's version. Major bump
 
 **Auto-increment.** The release workflow reads the base version from `Clet.csproj <Version>`. For the rc phase (`1.0.0-rc`), it finds the latest matching `v1.0.0-rc.*` tag and increments the prerelease build number. For stable phases (`1.0.0`), it finds the latest stable `vMAJOR.MINOR.*` tag and increments patch. Manual `workflow_dispatch` can override the computed version (required when dispatching from a non-main branch).
 
-`Directory.Build.props` declares `<TerminalGuiVersion>` and `<TerminalGuiEditorVersion>` known-good pins, and the Clet project references both via MSBuild properties. The release workflow passes `-p:TerminalGuiVersion=${{ env.TG_VERSION }}` and `-p:TerminalGuiEditorVersion=${{ env.TGE_VERSION }}`. Release restores fail if either resolved version is older than the latest stable NuGet package.
+`Directory.Build.props` declares `<TerminalGuiVersion>` and `<TerminalGuiEditorVersion>` known-good pins, and the Clet project references both via MSBuild properties. The release workflow passes `-p:TerminalGuiVersion=${{ env.TG_VERSION }}` and `-p:TerminalGuiEditorVersion=${{ env.TGE_VERSION }}`. If the resolved Terminal.Gui is lower than the resolved Terminal.Gui.Editor requires, the workflow uses the version Editor requires; it fails if it cannot read that requirement from NuGet. Release restores fail if either resolved version is older than the latest stable NuGet package.
 
 ## 6. Testing
 

@@ -70,6 +70,8 @@ The TG dependency versions are set in `Directory.Build.props` as `<TerminalGuiVe
 - MSBuild property: `-p:TerminalGuiVersion=2.0.3`
 - MSBuild property: `-p:TerminalGuiEditorVersion=2.2.5`
 
+If the resolved Terminal.Gui is lower than the Terminal.Gui.Editor package requires, the release uses the version Editor requires (`scripts/resolve-tg-version.py`). The release fails if that requirement cannot be read from NuGet.
+
 Release builds reject Terminal.Gui or Terminal.Gui.Editor versions older than the latest stable NuGet release.
 
 ## Secrets and variables
