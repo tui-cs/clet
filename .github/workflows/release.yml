@@ -44,7 +44,8 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       clet_version: ${{ steps.version.outputs.clet_version }}
-      tg_version: ${{ steps.version.outputs.tg_version }}
+      # The fallback only serves notify-failure: if the compat step fails, no build job runs.
+      tg_version: ${{ steps.compat.outputs.tg_version || steps.version.outputs.tg_version }}
       tge_version: ${{ steps.version.outputs.tge_version }}
       channel: ${{ steps.version.outputs.channel }}
     steps:
@@ -160,108 +161,17 @@ jobs:
           echo "- TGE version: \`$TGE_VERSION\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- channel: \`$CHANNEL\`" >> "$GITHUB_STEP_SUMMARY"
 
+      # Editor may need a newer Terminal.Gui than the pin; restoring the lower one fails with NU1605.
       - name: Validate TG/TGE compatibility
+        id: compat
         shell: bash
         env:
           TG_VERSION: ${{ steps.version.outputs.tg_version }}
           TGE_VERSION: ${{ steps.version.outputs.tge_version }}
         run: |
-          # Query NuGet catalog for Terminal.Gui.Editor's minimum Terminal.Gui dependency.
-          # If our resolved TG version is lower than what TGE requires, fail early with a clear message.
-          TGE_LOWER=$(echo "$TGE_VERSION" | tr '[:upper:]' '[:lower:]')
-          REG_URL="https://api.nuget.org/v3/registration5-gz-semver2/terminal.gui.editor/${TGE_LOWER}.json"
-          REG_INFO=$(curl -sL --compressed "$REG_URL" 2>/dev/null || true)
-
-          if [ -z "$REG_INFO" ]; then
-            echo "::warning::Could not fetch NuGet registration for Terminal.Gui.Editor ${TGE_VERSION}; skipping compat check."
-            exit 0
-          fi
-
-          # The registration response has catalogEntry as a URL; fetch the full catalog entry.
-          CATALOG_URL=$(echo "$REG_INFO" | python3 -c "
-          import json, sys
-          try:
-              data = json.load(sys.stdin)
-              entry = data.get('catalogEntry', '')
-              if isinstance(entry, str) and entry.startswith('http'):
-                  print(entry)
-              elif isinstance(entry, dict):
-                  # Sometimes inline
-                  import json as j
-                  print('INLINE')
-          except Exception:
-              pass
-          " 2>/dev/null || true)
-
-          if [ "$CATALOG_URL" = "INLINE" ]; then
-            CATALOG_INFO="$REG_INFO"
-          elif [ -n "$CATALOG_URL" ]; then
-            CATALOG_INFO=$(curl -sL --compressed "$CATALOG_URL" 2>/dev/null || true)
-          else
-            echo "::warning::Could not resolve catalog entry for Terminal.Gui.Editor ${TGE_VERSION}; skipping compat check."
-            exit 0
-          fi
-
-          # Extract minimum Terminal.Gui version from dependency groups.
-          MIN_TG=$(echo "$CATALOG_INFO" | python3 -c "
-          import json, sys, re
-          try:
-              data = json.load(sys.stdin)
-              # Catalog entry has dependencyGroups at top level or under catalogEntry
-              groups = data.get('dependencyGroups', [])
-              if not groups:
-                  groups = data.get('catalogEntry', {}).get('dependencyGroups', [])
-              for group in groups:
-                  for dep in group.get('dependencies', []):
-                      dep_id = dep.get('id', '') or dep.get('@id', '')
-                      if dep_id.lower() == 'terminal.gui':
-                          range_str = dep.get('range', '')
-                          # NuGet range format: [2.4.0, ) means >= 2.4.0
-                          m = re.search(r'[\[(\s]?(\d+\.\d+\.\d+[^\s,\])*)', range_str)
-                          if m:
-                              print(m.group(1))
-                              sys.exit(0)
-          except Exception:
-              pass
-          " 2>/dev/null || true)
-
-          if [ -z "$MIN_TG" ]; then
-            echo "::warning::Could not determine Terminal.Gui.Editor's TG dependency; skipping compat check."
-            exit 0
-          fi
-
-          echo "Terminal.Gui.Editor ${TGE_VERSION} requires Terminal.Gui >= ${MIN_TG}"
-          echo "Resolved Terminal.Gui version: ${TG_VERSION}"
-
-          # Compare versions: fail if TG_VERSION < MIN_TG
-          # Uses python3 for correct SemVer/NuGet prerelease ordering
-          # (sort -V treats 2.4.0-preview.1 > 2.4.0, but SemVer/NuGet does not)
-          COMPAT=$(python3 -c "
-          import re, sys
-          def parse_ver(v):
-              m = re.match(r'^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$', v)
-              if not m:
-                  sys.exit('Invalid version: ' + v)
-              major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
-              pre = m.group(4)  # None if no prerelease
-              return (major, minor, patch, pre)
-          def ver_key(v):
-              major, minor, patch, pre = parse_ver(v)
-              # No prerelease => higher than any prerelease of same base
-              if pre is None:
-                  return (major, minor, patch, 1, '')
-              else:
-                  return (major, minor, patch, 0, pre)
-          tg = ver_key('$TG_VERSION')
-          min_tg = ver_key('$MIN_TG')
-          print('compatible' if tg >= min_tg else 'incompatible')
-          ")
-          if [ "$COMPAT" = "incompatible" ]; then
-            echo "::error::Version conflict: Terminal.Gui.Editor ${TGE_VERSION} requires Terminal.Gui >= ${MIN_TG}, but resolved TG version is ${TG_VERSION}. Update TerminalGuiVersion in Directory.Build.props or pass a compatible tg_version in the dispatch payload."
-            exit 2
-          fi
-
-          echo "✓ TG/TGE versions are compatible."
+          python3 scripts/resolve-tg-version.py \
+            --terminal-gui-version "$TG_VERSION" \
+            --terminal-gui-editor-version "$TGE_VERSION"
 
   build:
     needs: resolve-version
