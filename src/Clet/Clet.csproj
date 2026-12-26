@@ -29,6 +29,8 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <!-- Terminal.Gui 2.6.0 brings in System.Text.Json 11.0.0, which has known vulnerabilities (NU1903). Remove once the Terminal.Gui pin is newer. -->
+        <PackageReference Include="System.Text.Json" Version="11.0.1" />
         <PackageReference Include="Terminal.Gui" Version="$(TerminalGuiVersion)" />
         <PackageReference Include="Terminal.Gui.Cli" Version="$(TerminalGuiCliVersion)" />
         <PackageReference Include="Terminal.Gui.Editor" Version="$(TerminalGuiEditorVersion)" />
