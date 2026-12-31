@@ -1,4 +1,4 @@
-# Stop hook: run code cleanup on .cs files modified in this session, then re-stage.
+# Stop hook: run code cleanup on .cs files changed in the working tree.
 # Cheap when nothing changed; bounded when something did. Output is ≤5 lines so we
 # don't pollute the agent's transcript.
 #
@@ -22,22 +22,25 @@ $changed = & git status --porcelain |
 
 if (-not $changed) { exit 0 }
 
-# Restore tools quietly. Idempotent; first run downloads jb.
-& dotnet tool restore --tool-manifest .config/dotnet-tools.json *> $null
-
-# dotnet format (whitespace + style + analyzers) on the whole solution. Single pass is faster
-# than per-file invocations because the workspace loads once.
-& dotnet format Clet.slnx --no-restore *> $null
-
-# ReSharper code cleanup. --include narrows the work to changed files.
-$includes = ($changed | ForEach-Object { "--include=$_" }) -join ' '
-if ($includes) {
-    & dotnet jb cleanupcode Clet.slnx --profile="Built-in: Full Cleanup" $includes.Split(' ') --no-build *> $null
+function Invoke-DotnetStep([string[]] $Arguments) {
+    & dotnet @Arguments *> $null
+    $code = $LASTEXITCODE
+    if ($code -ne 0) {
+        Write-Warning "dotnet $($Arguments[0]) $($Arguments[1]) failed with exit code $code."
+        exit $code
+    }
 }
 
-# Surface the net effect so the agent sees its own drift.
-$after = & git status --porcelain | Where-Object { $_ -like '* *.cs' }
-if ($after) {
-    Write-Host "Code cleanup adjusted $($after.Count) file(s) to match house style."
-}
+Invoke-DotnetStep @('tool', 'restore', '--tool-manifest', '.config/dotnet-tools.json')
+Invoke-DotnetStep @('format', 'Clet.slnx', '--no-restore')
+
+# CleanupCode honors only the last --include. Keep paths with spaces in one argument.
+Invoke-DotnetStep @(
+    'jb', 'cleanupcode', 'Clet.slnx',
+    '--profile=Built-in: Full Cleanup',
+    "--include=$($changed -join ';')",
+    '--no-build'
+)
+
+Write-Host "Code cleanup completed for $($changed.Count) C# file(s)."
 exit 0

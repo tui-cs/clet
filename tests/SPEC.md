@@ -4,6 +4,10 @@ Companion to [`specs/clet-spec.md`](../specs/clet-spec.md). This doc lives next 
 
 Nine test layers, each with a clear "what does this catch" purpose. All test code lives in `tests/<project>/`. `Markdown` View rendering quality is tested in TG core, not here ([tui-cs/Terminal.Gui#5156](https://github.com/tui-cs/Terminal.Gui/issues/5156)).
 
+### Developer tooling
+
+Run `pwsh -NoProfile -File tests/Hooks/cleanup-cs.Tests.ps1` to check the local cleanup hook. CI runs this script on each platform. It substitutes Git and dotnet commands to verify that ReSharper receives one filter for all changed C# paths, including spaces, and that failures stop the hook with the tool's exit code. The test leaves working files untouched.
+
 ## 1. When each layer runs (tier matrix)
 
 Three harness families, three questions, three cost profiles. Keep them separate; don't merge.
